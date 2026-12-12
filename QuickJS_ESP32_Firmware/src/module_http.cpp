@@ -12,7 +12,9 @@
 #include "module_http.h"
 #include "mem_utils.h"
 #include "endpoint_packet.h"
+#ifdef _MCP_ENABLE_
 #include "endpoint_mcp.h"
+#endif
 
 #define HTTP_RESP_SHIFT   0
 #define HTTP_RESP_NONE    0x0
@@ -840,6 +842,7 @@ static JSValue http_getHttpBridgeServer(JSContext *ctx, JSValueConst jsThis, int
   return JS_NewString(ctx, url.c_str());
 }
 
+#ifdef _MCP_ENABLE_
 static JSValue http_setMcpCallSchema(JSContext *ctx, JSValueConst jsThis, int argc, JSValueConst *argv)
 {
   if( argc < 1 )
@@ -853,9 +856,10 @@ static JSValue http_setMcpCallSchema(JSContext *ctx, JSValueConst jsThis, int ar
   JS_FreeCString(ctx, schema);
   if( ret != 0 )
     return JS_EXCEPTION;
-  
+
   return JS_UNDEFINED;
 }
+#endif
 
 static const JSCFunctionListEntry http_funcs[] = {
     JSCFunctionListEntry{"fetchAws", 0, JS_DEF_CFUNC, 0, {
@@ -888,9 +892,11 @@ static const JSCFunctionListEntry http_funcs[] = {
     JSCFunctionListEntry{"pushMessage", 0, JS_DEF_CFUNC, 0, {
                           func : {2, JS_CFUNC_generic, http_pushMessage}
                         }},
+#ifdef _MCP_ENABLE_
     JSCFunctionListEntry{"setMcpCallSchema", 0, JS_DEF_CFUNC, 0, {
                           func : {1, JS_CFUNC_generic, http_setMcpCallSchema}
                         }},
+#endif
     JSCFunctionListEntry{
         "resp_none", 0, JS_DEF_PROP_INT32, 0, {
           i32 : (HTTP_RESP_NONE << HTTP_RESP_SHIFT)
@@ -1000,7 +1006,9 @@ void endModule_http(void)
   }
   g_ctx = NULL;
   packet_clear_content();
+#ifdef _MCP_ENABLE_
   clear_mcp_call_schema();
+#endif
 }
 
 JsModuleEntry http_module = {
@@ -1049,6 +1057,7 @@ static AsyncJsonResponse* makeResponse(const char *status, const char *message, 
   return response;
 }
 
+#ifdef _MCP_ENABLE_
 static AsyncJsonResponse* makeMcpResponse(const char *idJson, const char *text, bool isError){
   AsyncJsonResponse *response = new AsyncJsonResponse(false);
   JsonVariant root = response->getRoot();
@@ -1066,6 +1075,7 @@ static AsyncJsonResponse* makeMcpResponse(const char *idJson, const char *text, 
   response->setLength();
   return response;
 }
+#endif
 
 static long http_sendResponse(CUSTOMCALL_EVENT_INFO info, bool ok, const char *message)
 {
@@ -1074,9 +1084,13 @@ static long http_sendResponse(CUSTOMCALL_EVENT_INFO info, bool ok, const char *m
 
   long ret = -1;
   if (auto request = info.requestPtr.lock()) {
+#ifdef _MCP_ENABLE_
     AsyncJsonResponse *response = (info.mcpId != NULL)
       ? makeMcpResponse(info.mcpId, message, !ok)
       : makeResponse(ok ? "OK" : "NG", message, "/customcall");
+#else
+    AsyncJsonResponse *response = makeResponse(ok ? "OK" : "NG", message, "/customcall");
+#endif
     request->send(response);
     info.requestPtr.reset();
     ret = 0;
