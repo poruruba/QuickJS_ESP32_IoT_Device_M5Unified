@@ -17,10 +17,12 @@
 #include <AsyncJson.h>
 
 #include "module_http.h"
-#include "endpoint_mcp.h"
 #include "endpoint_esp32.h"
 #include "endpoint_gpio.h"
 #include "endpoint_wire.h"
+#ifdef _MCP_ENABLE_
+#include "endpoint_mcp.h"
+#endif
 #ifdef _PREFS_ENABLE_
 #include "endpoint_prefs.h"
 #endif
@@ -126,9 +128,11 @@ static void notFound(AsyncWebServerRequest *request)
 {
   if (request->method() == HTTP_OPTIONS){
     request->send(200);
+#ifdef _MCP_ENABLE_
   }else if( request->url().startsWith("/mcp") ){
     Serial.printf("notFound(mcp): method=%s url=%s content-type=%s\n", request->methodToString(), request->url().c_str(), request->contentType().c_str());
     request->send(404, "text/plain", "mcp: handler not matched");
+#endif
   }else{
 #ifdef STATIC_REDIRECT_PAGE
     String url(STATIC_REDIRECT_PAGE);
@@ -210,7 +214,9 @@ long packet_initialize(void)
   handler->setMethod(HTTP_POST);
   server.addHandler(handler);
 
+#ifdef _MCP_ENABLE_
   server.addHandler(mcp_createHandler());
+#endif
 
   AsyncCallbackJsonWebHandler *handler_customCall = new AsyncCallbackJsonWebHandler("/customcall_post", [](AsyncWebServerRequest *request, JsonVariant &json) {
     const JsonObject& jsonObj = json.as<JsonObject>();

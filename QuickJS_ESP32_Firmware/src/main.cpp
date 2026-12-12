@@ -177,7 +177,7 @@ static long start_qjs(void)
   else
     js_code = load_jscode();
   if( js_code != NULL ){
-    Serial.println("[executing]");
+    Serial.printf("[executing(size=%d)]\n", strlen(js_code));
     jscode_size = strlen(js_code);
     qjs.exec(js_code);
   }else{

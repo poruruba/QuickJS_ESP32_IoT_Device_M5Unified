@@ -34,6 +34,7 @@
 #define _IR_ENABLE_
 #define _LCD_ENABLE_
 #define _LEDC_ENABLE_
+#define _MCP_ENABLE_
 #define _MML_ENABLE_
 #define _MQTT_ENABLE_
 #define _PREFS_ENABLE_

@@ -4,6 +4,9 @@
 #include <AsyncJson.h>
 
 #include "main_config.h"
+
+#ifdef _MCP_ENABLE_
+
 #include "endpoint_types.h"
 #include "endpoint_packet.h"
 #include "endpoint_mcp.h"
@@ -39,16 +42,6 @@ static const char MCP_STATIC_TOOLS[] = R"([
     "inputSchema": { "type": "object" }
   },
   {
-    "name": "restart_jscode",
-    "description": "Restart the JavaScript script on the device. The device itself is not rebooted.",
-    "inputSchema": { "type": "object" }
-  },
-  {
-    "name": "reboot_device",
-    "description": "Reboot the device",
-    "inputSchema": { "type": "object" }
-  },
-  {
     "name": "upload_jscode",
     "inputSchema": {
       "type": "object",
@@ -57,6 +50,16 @@ static const char MCP_STATIC_TOOLS[] = R"([
       },
       "required": ["code"]
     }
+  },
+  {
+    "name": "restart_jscode",
+    "description": "Restart the JavaScript script on the device. The device itself is not rebooted.",
+    "inputSchema": { "type": "object" }
+  },
+  {
+    "name": "reboot_device",
+    "description": "Reboot the device",
+    "inputSchema": { "type": "object" }
   }
 ])";
 
@@ -342,3 +345,5 @@ AsyncWebHandler* mcp_createHandler(void)
 {
   return new McpHandler();
 }
+
+#endif
