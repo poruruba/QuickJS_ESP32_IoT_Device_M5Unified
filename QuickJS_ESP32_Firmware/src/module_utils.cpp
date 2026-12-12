@@ -1217,6 +1217,7 @@ uint8_t *http_get_binary2(const char *url, uint32_t *p_len)
       }
     }
     p_buffer = bin;
+    *p_len = index;
   }else{
     Serial.printf("[HTTP] GET... failed, error: %s\n", http.errorToString(httpCode).c_str());
     http.end();
