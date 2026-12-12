@@ -229,6 +229,10 @@ static const JSCFunctionListEntry ir_funcs[] = {
         "TYPE_SONY", 0, JS_DEF_PROP_INT32, 0, {
           i32 : SONY
         }},                                 
+    JSCFunctionListEntry{
+        "TYPE_PANASONIC", 0, JS_DEF_PROP_INT32, 0, {
+          i32 : PANASONIC
+        }},                                 
 };
 
 JSModuleDef *addModule_ir(JSContext *ctx, JSValue global)

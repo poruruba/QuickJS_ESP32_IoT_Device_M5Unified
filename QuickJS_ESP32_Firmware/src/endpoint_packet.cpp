@@ -10,7 +10,6 @@
 #include "endpoint_types.h"
 #include "endpoint_packet.h"
 #include "wifi_utils.h"
-#include "lib_snmp.h"
 #include "mem_utils.h"
 
 #include <AsyncTCP.h>
@@ -18,6 +17,7 @@
 #include <AsyncJson.h>
 
 #include "module_http.h"
+#include "endpoint_mcp.h"
 #include "endpoint_esp32.h"
 #include "endpoint_gpio.h"
 #include "endpoint_wire.h"
@@ -97,6 +97,12 @@ long packet_set_content(const uint8_t *p_data, size_t len, const char *content_t
   return 0;
 }
 
+void packet_listEndpoints(JsonArray arr)
+{
+  for( auto &kv : endpoint_list )
+    arr.add(kv.first.c_str());
+}
+
 void packet_appendEntry(EndpointEntry *tables, int num_of_entry)
 {
   for(int i = 0 ; i < num_of_entry ; i++ )
@@ -120,6 +126,9 @@ static void notFound(AsyncWebServerRequest *request)
 {
   if (request->method() == HTTP_OPTIONS){
     request->send(200);
+  }else if( request->url().startsWith("/mcp") ){
+    Serial.printf("notFound(mcp): method=%s url=%s content-type=%s\n", request->methodToString(), request->url().c_str(), request->contentType().c_str());
+    request->send(404, "text/plain", "mcp: handler not matched");
   }else{
 #ifdef STATIC_REDIRECT_PAGE
     String url(STATIC_REDIRECT_PAGE);
@@ -201,6 +210,8 @@ long packet_initialize(void)
   handler->setMethod(HTTP_POST);
   server.addHandler(handler);
 
+  server.addHandler(mcp_createHandler());
+
   AsyncCallbackJsonWebHandler *handler_customCall = new AsyncCallbackJsonWebHandler("/customcall_post", [](AsyncWebServerRequest *request, JsonVariant &json) {
     const JsonObject& jsonObj = json.as<JsonObject>();
 //    AsyncJsonResponse *response = new AsyncJsonResponse(false, PACKET_JSON_DOCUMENT_SIZE);
@@ -221,7 +232,7 @@ long packet_initialize(void)
       request->send(response);
       return;
     }
-    http_delegateRequest(request, (p != NULL) ? p->value().c_str() : "/customcall");
+    http_delegateRequest(request, (p != NULL) ? p->value().c_str() : NULL);
   });
 
   server.on("/content", HTTP_GET, [](AsyncWebServerRequest *request) {

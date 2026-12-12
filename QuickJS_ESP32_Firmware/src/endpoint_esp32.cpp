@@ -142,10 +142,13 @@ long endp_code_upload(JsonObject& request, JsonObject& response, int magic)
   const char *p_code = request["code"];
   const char *p_fname = request["fname"];
 
+  if( p_code == NULL )
+    return -1;
+
   if( p_fname == NULL ){
     long ret = save_jscode(p_code);
     if( ret != 0 )
-      return 0;
+      return ret;
     String source_url = read_config_string(CONFIG_FNAME_SOURCE);
     if( source_url.length() != 0 )
       write_config_string(CONFIG_FNAME_SOURCE, "");
@@ -155,7 +158,7 @@ long endp_code_upload(JsonObject& request, JsonObject& response, int magic)
   }else{
     long ret = save_module(p_fname, p_code);
     if( ret != 0 )
-      return 0;
+      return ret;
     Serial.printf("save_module(%s)\n", p_fname);
   }
 

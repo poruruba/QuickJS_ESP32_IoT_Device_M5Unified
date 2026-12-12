@@ -194,6 +194,7 @@ extern uint32_t jsmodule_size;
 extern SemaphoreHandle_t binSem;
 
 long save_jscode(const char *p_code);
+uint32_t get_jscode_max_size(void);
 long save_module(const char* p_fname, const char *p_code);
 long delete_module(const char *p_fname);
 long read_module(const char* p_fname, char *p_buffer, uint32_t maxlen);

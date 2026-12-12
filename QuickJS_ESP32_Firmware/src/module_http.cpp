@@ -12,6 +12,7 @@
 #include "module_http.h"
 #include "mem_utils.h"
 #include "endpoint_packet.h"
+#include "endpoint_mcp.h"
 
 #define HTTP_RESP_SHIFT   0
 #define HTTP_RESP_NONE    0x0
@@ -42,6 +43,7 @@ typedef struct{
   char* message;
   char* method;
   AsyncWebServerRequestPtr requestPtr;
+  char* mcpId;    // MCP(JSON-RPC)からの要求のときだけ、idをJSON文字列化したもの。通常はNULL
 } CUSTOMCALL_EVENT_INFO;
 static std::vector<CUSTOMCALL_EVENT_INFO> g_event_list;
 #define MAX_CUSTOMCALL_EVENT  4
@@ -838,6 +840,23 @@ static JSValue http_getHttpBridgeServer(JSContext *ctx, JSValueConst jsThis, int
   return JS_NewString(ctx, url.c_str());
 }
 
+static JSValue http_setMcpCallSchema(JSContext *ctx, JSValueConst jsThis, int argc, JSValueConst *argv)
+{
+  if( argc < 1 )
+    return JS_EXCEPTION;
+
+  const char *schema = JS_ToCString(ctx, argv[0]);
+  if( schema == NULL )
+    return JS_EXCEPTION;
+
+  long ret = set_mcp_call_schema(schema);
+  JS_FreeCString(ctx, schema);
+  if( ret != 0 )
+    return JS_EXCEPTION;
+  
+  return JS_UNDEFINED;
+}
+
 static const JSCFunctionListEntry http_funcs[] = {
     JSCFunctionListEntry{"fetchAws", 0, JS_DEF_CFUNC, 0, {
                            func : {1, JS_CFUNC_generic, aws_bridge}
@@ -868,6 +887,9 @@ static const JSCFunctionListEntry http_funcs[] = {
                         }},
     JSCFunctionListEntry{"pushMessage", 0, JS_DEF_CFUNC, 0, {
                           func : {2, JS_CFUNC_generic, http_pushMessage}
+                        }},
+    JSCFunctionListEntry{"setMcpCallSchema", 0, JS_DEF_CFUNC, 0, {
+                          func : {1, JS_CFUNC_generic, http_setMcpCallSchema}
                         }},
     JSCFunctionListEntry{
         "resp_none", 0, JS_DEF_PROP_INT32, 0, {
@@ -966,22 +988,19 @@ void loopModule_http(void)
 
 void endModule_http(void)
 {
-  while(g_event_list.size() > 0){
-    CUSTOMCALL_EVENT_INFO info = (CUSTOMCALL_EVENT_INFO)g_event_list.front();
-    if( info.method != NULL)
-      free(info.method);
-    if( info.message != NULL)
-      free(info.message);
-    info.requestPtr.reset();
-    g_event_list.erase(g_event_list.begin());
-  }
-
   if( g_callback_func != JS_UNDEFINED ){
     JS_FreeValue(g_ctx, g_callback_func);
     g_callback_func = JS_UNDEFINED;
   }
+
+  while(g_event_list.size() > 0){
+    CUSTOMCALL_EVENT_INFO info = (CUSTOMCALL_EVENT_INFO)g_event_list.front();
+    http_sendResponseError(info, "script stopped");
+    g_event_list.erase(g_event_list.begin());
+  }
   g_ctx = NULL;
   packet_clear_content();
+  clear_mcp_call_schema();
 }
 
 JsModuleEntry http_module = {
@@ -992,7 +1011,7 @@ JsModuleEntry http_module = {
   endModule_http
 };
 
-long http_delegateRequest(AsyncWebServerRequest *request, const char *message)
+long http_delegateRequest(AsyncWebServerRequest *request, const char *message, const char *mcpId)
 {
   if( g_event_list.size() >= MAX_CUSTOMCALL_EVENT ){
       CUSTOMCALL_EVENT_INFO info = g_event_list.front();
@@ -1001,8 +1020,9 @@ long http_delegateRequest(AsyncWebServerRequest *request, const char *message)
   }
 
   CUSTOMCALL_EVENT_INFO info;  
-  info.message = strdup(message);
-  const char *method = request->methodToString();
+  info.message = (message != NULL) ? strdup(message) : NULL;
+  info.mcpId = (mcpId != NULL) ? strdup(mcpId) : NULL;
+  const char *method = (mcpId != NULL) ? "MCP" : request->methodToString();
   info.method = strdup(method);
 
   info.requestPtr = request->pause();
@@ -1029,45 +1049,57 @@ static AsyncJsonResponse* makeResponse(const char *status, const char *message, 
   return response;
 }
 
-static long http_sendResponseText(CUSTOMCALL_EVENT_INFO info, const char *message)
+static AsyncJsonResponse* makeMcpResponse(const char *idJson, const char *text, bool isError){
+  AsyncJsonResponse *response = new AsyncJsonResponse(false);
+  JsonVariant root = response->getRoot();
+  root["jsonrpc"] = "2.0";
+  JsonDocument idDoc;
+  if( deserializeJson(idDoc, idJson) == DeserializationError::Ok )
+    root["id"] = idDoc.as<JsonVariant>();
+  else
+    root["id"] = (char*)NULL;
+  JsonObject result = root["result"].to<JsonObject>();
+  JsonObject content = result["content"].to<JsonArray>().add<JsonObject>();
+  content["type"] = "text";
+  content["text"] = String((text != NULL) ? text : "");
+  result["isError"] = isError;
+  response->setLength();
+  return response;
+}
+
+static long http_sendResponse(CUSTOMCALL_EVENT_INFO info, bool ok, const char *message)
 {
   if( info.method != NULL)
     free(info.method);
 
+  long ret = -1;
   if (auto request = info.requestPtr.lock()) {
-    AsyncJsonResponse *response = makeResponse("OK", message, "/customcall" );
-    response->setLength();
+    AsyncJsonResponse *response = (info.mcpId != NULL)
+      ? makeMcpResponse(info.mcpId, message, !ok)
+      : makeResponse(ok ? "OK" : "NG", message, "/customcall");
     request->send(response);
     info.requestPtr.reset();
-
-    if( info.message != NULL)
-      free(info.message);
-    return 0;  
+    ret = 0;
   }else{
-    if( info.message != NULL)
-      free(info.message);
-    return -1;
+    Serial.printf("http_sendResponse: request expired (mcp=%d)\n", info.mcpId != NULL);
   }
+
+  if( info.message != NULL)
+    free(info.message);
+  if( info.mcpId != NULL)
+    free(info.mcpId);
+    
+  return ret;
+}
+
+static long http_sendResponseText(CUSTOMCALL_EVENT_INFO info, const char *message)
+{
+  return http_sendResponse(info, true, message);
 }
 
 static long http_sendResponseError(CUSTOMCALL_EVENT_INFO info, const char *error)
 {
-  if( info.method != NULL)
-    free(info.method);
-
-  if (auto request = info.requestPtr.lock()) {
-    AsyncJsonResponse *response = makeResponse("NG", error, "/customcall");
-    request->send(response);
-    info.requestPtr.reset();
-
-    if( info.message != NULL)
-      free(info.message);
-    return 0;  
-  }else{
-    if( info.message != NULL)
-      free(info.message);
-    return -1;
-  }
+  return http_sendResponse(info, false, error);
 }
 
 static long hmacCreate(const uint8_t *p_key, int key_len, const uint8_t *p_input, int input_len, uint8_t *p_result)

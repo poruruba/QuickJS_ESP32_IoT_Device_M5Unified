@@ -243,17 +243,17 @@ static JSValue esp32_lcd_draw_image_url(JSContext *ctx, JSValueConst jsThis, int
   if( url == NULL )
     return JS_EXCEPTION;
   
-  uint32_t size;
-  uint8_t *image_buffer = http_get_binary2(url, &size);
-  JS_FreeCString(ctx, url);
-  if( image_buffer == NULL )
-    return JS_EXCEPTION;
-
   int32_t x = 0, y = 0;
   if( argc >= 2 )
     JS_ToInt32(ctx, &x, argv[1]);
   if( argc >= 3 )
     JS_ToInt32(ctx, &y, argv[2]);
+
+  uint32_t size;
+  uint8_t *image_buffer = http_get_binary2(url, &size);
+  JS_FreeCString(ctx, url);
+  if( image_buffer == NULL )
+    return JS_EXCEPTION;
 
   bool ret = false;
   if( image_buffer[0] == 0xff && image_buffer[1] == 0xd8 ){

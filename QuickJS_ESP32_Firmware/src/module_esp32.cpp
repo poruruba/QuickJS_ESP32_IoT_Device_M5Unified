@@ -613,6 +613,13 @@ static JSValue esp32_download_jscode(JSContext *ctx, JSValueConst jsThis, int ar
   bool every = false;
   if( argc > 1 )
     every = JS_ToBool(ctx, argv[1]);
+
+  String response = http_get(url);
+  if( response.length() > get_jscode_max_size() ){
+    JS_FreeCString(ctx, url);
+    return JS_ThrowRangeError(ctx, "code is too large (max %u bytes)", (unsigned int)get_jscode_max_size());
+  }
+
   if( every ){
     ret = write_config_string(CONFIG_FNAME_SOURCE, url );
     if( ret != 0 ){
@@ -625,7 +632,6 @@ static JSValue esp32_download_jscode(JSContext *ctx, JSValueConst jsThis, int ar
       write_config_string(CONFIG_FNAME_SOURCE, "");
   }
 
-  String response = http_get(url);
   JS_FreeCString(ctx, url);
   if( response.length() == 0 )
     return JS_EXCEPTION;

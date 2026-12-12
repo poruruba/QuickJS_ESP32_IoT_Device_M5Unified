@@ -189,6 +189,11 @@ static long start_qjs(void)
   return (js_code != NULL) ? ret : -1;
 }
 
+uint32_t get_jscode_max_size(void)
+{
+  return sizeof(g_download_buffer) - strlen(jscode_epilogue) - 1;
+}
+
 long save_jscode(const char *p_code)
 {
   File fp = LittleFS.open(MAIN_FNAME, FILE_WRITE);
