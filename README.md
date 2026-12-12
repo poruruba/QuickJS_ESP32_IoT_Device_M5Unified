@@ -139,6 +139,8 @@ https://poruruba.github.io/EspWebDownloader/quickjs_esp32_firmware/
   - BLEペリフェラルを変更
 - 2026-02-22
   - AudioのI/Fを変更
+- 2026-12-12
+  - MCP機能を追加 
 
 ## 誤記訂正
 - 2022-03-31
